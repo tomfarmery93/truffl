@@ -272,6 +272,7 @@ D1 and D2 (immediate daily value), E2 and E3 (revenue for the carer), E4 and E5
 - `/clients/`: the client book.
 - `/schedule/`: the calendar, job editor, ICS import and subscribe link.
 - `/invoices/` and `/invoice/`: the carer's invoice book and the public invoice page.
+- `/reminders/`: the unsubscribe page behind the link in every client-facing reminder.
 - `/dashboard/`: navigation to the new tools and a today summary.
 
 Deployment order matters: apply the migration and deploy the edge function before
@@ -318,6 +319,22 @@ merging, because the dashboard links to the new pages as soon as it ships.
   marked paid on the schedule settles a jobs-only invoice; void keeps the number and frees
   the jobs. Decisions taken: no on-platform payment (E3 deferred), GST-inclusive pricing,
   page-plus-link rather than a PDF attachment.
+
+- **D3 (reminders).** Three automatic emails on the existing transactional pipeline: a
+  client reminder the evening before an own-client job, the carer's own run sheet each
+  morning, and a weekly nudge on an invoice that is past due. All three are off until the
+  carer switches them on under Reminders on `/schedule/`, because two of them send mail to
+  the carer's clients in the carer's name, with the carer's reply address. The run sheet is
+  built from `private.feed_rows`, the same union behind the ICS feed and the Google sync, so
+  the morning email and the calendar cannot disagree about the day. `private.reminder_tick()`
+  runs every 30 minutes and decides what is due in Sydney local time rather than firing on a
+  fixed UTC hour, which would drift an hour off for half the year; it claims each send in
+  `reminder_log` against a unique index before queuing it, so a double tick or a retry can
+  never send twice. Every client-facing reminder carries a one-click unsubscribe
+  (`clients.reminder_token` → `/reminders/?t=…`) that the client can use without going
+  through the carer. Decisions taken: opt-in rather than opt-out; Truffl marketplace
+  bookings are excluded from the client reminder (the owner has their own notification
+  settings) but included on the carer's run sheet; nudges repeat weekly, not daily.
 
 ## 9. Ticket index
 

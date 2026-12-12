@@ -31,6 +31,11 @@ const SERVICE_LABELS: Record<string, string> = {
   dog_walking: 'Dog walking', dog_boarding: 'Dog boarding', dog_sitting: 'Dog sitting',
   dog_daycare: 'Dog daycare', drop_in: 'Drop-in visit', pet_sitting: 'Pet sitting',
 };
+// Shorter forms for the reminder subjects, where "Dog walking" reads stiffly (D3, #164).
+const SERVICE_WORD: Record<string, string> = {
+  dog_walking: 'walk', dog_boarding: 'stay', dog_sitting: 'visit',
+  dog_daycare: 'daycare', drop_in: 'visit', pet_sitting: 'visit',
+};
 
 function esc(s: unknown): string {
   return String(s ?? '').replace(/[&<>"]/g, (c) =>
@@ -93,6 +98,28 @@ function detailsTable(rows: [string, string][]): string {
       <td style="font-size:14px;font-weight:500;color:#5C4033;padding:10px 0;border-bottom:1px solid #E7DFD6;text-align:right;">${esc(v)}</td>
     </tr>`).join('')}
   </table>`;
+}
+
+function fmtTimeOnly(iso: string): string {
+  try {
+    return new Date(iso).toLocaleTimeString('en-AU', {
+      hour: 'numeric', minute: '2-digit', timeZone: 'Australia/Sydney',
+    }).replace(' ', '').toLowerCase();
+  } catch { return iso; }
+}
+function fmtDayLong(d: string): string {
+  try {
+    return new Date(d.length === 10 ? d + 'T12:00:00+11:00' : d).toLocaleDateString('en-AU', {
+      weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Australia/Sydney',
+    });
+  } catch { return d; }
+}
+// D3 (#164): every reminder that reaches a carer's own client carries a working
+// unsubscribe. The layout's footnote is escaped text, so the link lives in the body.
+function unsubLine(token: string, carerName: string): string {
+  return `<p style="font-size:12px;line-height:1.6;color:#9B8B7E;margin:18px 0 0;">`
+    + `You're getting this because ${esc(carerName)} looks after your pet. `
+    + `<a href="${SITE}/reminders/?t=${esc(token)}" style="color:#9B8B7E;">Turn these reminders off</a>.</p>`;
 }
 
 // ── Recipient/data resolution ──
@@ -422,6 +449,114 @@ async function buildMessages(type: string, payload: Record<string, unknown>) {
         footnote: 'Please keep messages on Truffl so there is a record.',
       }),
     });
+  } else if (type === 'job_reminder') {
+    // D3 (#164). The evening before, to the carer's own client. Own-client jobs only:
+    // a Truffl booking's owner gets marketplace mail on their own settings, not the carer's.
+    const { data: j } = await sb.from('jobs')
+      .select('id,provider_user_id,client_id,title,service_type,starts_at,ends_at,notes,status,price_cents')
+      .eq('id', payload.job_id as string).single();
+    if (!j || j.status !== 'scheduled' || !j.client_id) return out;
+    const [{ data: c }, { data: carer }, { data: rs }, { data: jp }] = await Promise.all([
+      sb.from('clients').select('first_name,email,address,suburb,postcode,reminders_opt_out,reminder_token').eq('id', j.client_id).single(),
+      sb.from('users').select('email,first_name,last_name').eq('id', j.provider_user_id).single(),
+      sb.from('reminder_settings').select('signature').eq('provider_user_id', j.provider_user_id).maybeSingle(),
+      sb.from('job_pets').select('client_pets(name)').eq('job_id', j.id),
+    ]);
+    if (!c?.email || c.reminders_opt_out) return out;
+    // PostgREST returns the to-one embed as an object; its generated types say array.
+    // Accept either so a client-library bump cannot silently drop the pet names.
+    type PetEmbed = { client_pets?: { name?: string } | { name?: string }[] | null };
+    const pets = ((jp ?? []) as unknown as PetEmbed[])
+      .flatMap((r) => (Array.isArray(r.client_pets) ? r.client_pets : [r.client_pets]))
+      .map((cp) => cp?.name).filter(Boolean) as string[];
+    const who = pets.length ? pets.join(' and ') : 'your dog';
+    const carerName = [carer?.first_name, carer?.last_name].filter(Boolean).join(' ') || 'your carer';
+    const word = SERVICE_WORD[j.service_type] || 'visit';
+    const mins = Math.round((new Date(j.ends_at).getTime() - new Date(j.starts_at).getTime()) / 60000);
+    const where = [c.address, c.suburb].filter(Boolean).join(', ');
+    out.push({
+      to: c.email,
+      replyTo: carer?.email || REPLY_TO,
+      subject: `Tomorrow: ${who}'s ${word} at ${fmtTimeOnly(j.starts_at)}`,
+      html: layout({
+        preview: `${who}'s ${word} with ${carerName} is tomorrow at ${fmtTimeOnly(j.starts_at)}`,
+        heading: `${esc(who)}'s ${esc(word)} is tomorrow`,
+        body: p(`Hi ${esc(c.first_name || 'there')}, just a reminder that ${esc(carerName)} is booked in for ${esc(who)} tomorrow.`) +
+          detailsTable([
+            ['When', `${fmtDayLong(j.starts_at)}, ${fmtTimeOnly(j.starts_at)}`],
+            ['How long', `${mins} min`],
+            ['Service', SERVICE_LABELS[j.service_type] || j.service_type],
+            ...(where ? [['Where', where] as [string, string]] : []),
+          ]) +
+          (j.notes ? p(`<em style="color:#5C4033;">${esc(j.notes)}</em>`) : '') +
+          p(`If anything has changed, just reply to this email and it goes straight to ${esc(carer?.first_name || 'your carer')}.`) +
+          (rs?.signature ? p(`<em style="color:#7A6860;">${esc(rs.signature)}</em>`) : '') +
+          unsubLine(c.reminder_token, carerName),
+        footnote: `Sent on behalf of ${carerName} through Truffl Pets.`,
+      }),
+    });
+  } else if (type === 'run_sheet') {
+    // D3 (#164). The carer's own day, jobs and Truffl bookings together, from the same
+    // query the calendar feed uses so the two can never disagree.
+    const providerUserId = String(payload.provider_user_id || '');
+    const date = String(payload.date || '');
+    const [{ data: carer }, { data: rows }] = await Promise.all([
+      sb.from('users').select('email,first_name').eq('id', providerUserId).single(),
+      sb.rpc('run_sheet_rows', { p_user: providerUserId, p_date: date }),
+    ]);
+    const list = (rows ?? []) as { kind: string; summary: string; location: string | null; starts_at: string; ends_at: string }[];
+    if (!carer?.email || !list.length) return out;
+    const lines = list.map((r) => {
+      const mins = Math.round((new Date(r.ends_at).getTime() - new Date(r.starts_at).getTime()) / 60000);
+      return `<tr>
+        <td style="font-size:14px;font-weight:600;color:#5C4033;padding:10px 12px 10px 0;border-bottom:1px solid #E7DFD6;white-space:nowrap;vertical-align:top;">${esc(fmtTimeOnly(r.starts_at))}</td>
+        <td style="font-size:14px;color:#3A2E28;padding:10px 0;border-bottom:1px solid #E7DFD6;">
+          ${esc(r.summary || 'Job')}
+          <div style="font-size:12px;color:#7A6860;margin-top:2px;">${mins} min${r.location ? ' · ' + esc(r.location) : ''}</div>
+        </td></tr>`;
+    }).join('');
+    out.push({
+      to: carer.email,
+      subject: `Today: ${list.length} ${list.length === 1 ? 'job' : 'jobs'}`,
+      html: layout({
+        preview: `${list.length} on today, first at ${fmtTimeOnly(list[0].starts_at)}`,
+        heading: `Your day: ${list.length} ${list.length === 1 ? 'job' : 'jobs'}`,
+        body: p(`Morning ${esc(carer.first_name || 'there')}, here's ${esc(fmtDayLong(date))}.`) +
+          `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F7F3EE;border-radius:12px;padding:4px 16px;margin:8px 0 4px;">${lines}</table>`,
+        cta: { label: 'Open your schedule', href: `${SITE}/schedule/?d=${esc(date)}` },
+        footnote: 'You can change when this arrives, or turn it off, in your schedule settings.',
+      }),
+    });
+  } else if (type === 'invoice_overdue') {
+    // D3 (#164). Truffl never holds this money: the nudge points at the carer's own invoice,
+    // which carries their bank details.
+    const { data: inv } = await sb.from('invoices')
+      .select('id,provider_user_id,client_id,number,status,due_on,total_cents,share_token,share_revoked_at')
+      .eq('id', payload.invoice_id as string).single();
+    if (!inv || inv.status !== 'unpaid' || inv.share_revoked_at) return out;
+    const [{ data: c }, { data: carer }] = await Promise.all([
+      sb.from('clients').select('first_name,email,reminders_opt_out,reminder_token').eq('id', inv.client_id).single(),
+      sb.from('users').select('email,first_name,last_name').eq('id', inv.provider_user_id).single(),
+    ]);
+    if (!c?.email || c.reminders_opt_out) return out;
+    const carerName = [carer?.first_name, carer?.last_name].filter(Boolean).join(' ') || 'your carer';
+    const amount = '$' + ((inv.total_cents || 0) / 100).toFixed(2);
+    out.push({
+      to: c.email,
+      replyTo: carer?.email || REPLY_TO,
+      subject: `Reminder: invoice ${inv.number} (${amount})`,
+      html: layout({
+        preview: `Invoice ${inv.number} for ${amount} is still outstanding`,
+        heading: `A gentle reminder about invoice ${esc(inv.number)}`,
+        body: p(`Hi ${esc(c.first_name || 'there')}, invoice ${esc(inv.number)} from ${esc(carerName)} is still showing as unpaid.`) +
+          detailsTable([['Invoice', inv.number], ['Amount', amount], ['Was due', fmtDayLong(String(inv.due_on))]]) +
+          p('The invoice has the payment details on it. If you have already paid, nothing to do — it can take a day or two to be marked off.') +
+          p(`Any questions, reply to this email and it goes straight to ${esc(carer?.first_name || 'your carer')}.`) +
+          unsubLine(c.reminder_token, carerName),
+        cta: { label: 'View the invoice', href: `${SITE}/invoice/?t=${esc(inv.share_token)}` },
+        footnote: `Sent on behalf of ${carerName}. Payment goes directly to them; Truffl takes nothing.`,
+      }),
+    });
   }
   return out;
 }
@@ -480,6 +615,26 @@ async function previewSources(): Promise<{ type: string; payload: Record<string,
     .select('id').order('created_at', { ascending: false }).limit(1).maybeSingle();
   if (lead) out.push({ type: 'carer_request', payload: { request_id: lead.id } });
 
+  // D3 (#164). The reminders go to a carer's own clients, so the sweep matters more here
+  // than anywhere else: these bodies are the ones a stranger sees.
+  const { data: job } = await sb.from('jobs')
+    .select('id').eq('status', 'scheduled').not('client_id', 'is', null)
+    .order('starts_at', { ascending: false }).limit(1).maybeSingle();
+  if (job) out.push({ type: 'job_reminder', payload: { job_id: job.id } });
+
+  const { data: sheetJob } = await sb.from('jobs')
+    .select('provider_user_id,starts_at').order('starts_at', { ascending: false }).limit(1).maybeSingle();
+  if (sheetJob) {
+    out.push({ type: 'run_sheet', payload: {
+      provider_user_id: sheetJob.provider_user_id,
+      date: new Date(sheetJob.starts_at).toLocaleDateString('en-CA', { timeZone: 'Australia/Sydney' }),
+    } });
+  }
+
+  const { data: inv } = await sb.from('invoices')
+    .select('id').eq('status', 'unpaid').order('issued_on', { ascending: false }).limit(1).maybeSingle();
+  if (inv) out.push({ type: 'invoice_overdue', payload: { invoice_id: inv.id } });
+
   return out;
 }
 
@@ -506,7 +661,8 @@ async function runPreviewSweep(to: string) {
   }
 
   const expected = ['booking_request', 'booking_confirmed', 'payment_failed', 'cover_cancellation',
-    'walk_started', 'walk_completed', 'new_message', 'carer_request'];
+    'walk_started', 'walk_completed', 'new_message', 'carer_request',
+    'job_reminder', 'run_sheet', 'invoice_overdue'];
   for (const t of expected) {
     if (!sources.some((s) => s.type === t) && !skipped.some((s) => s.startsWith(t))) {
       skipped.push(`${t} (no source row in the database)`);

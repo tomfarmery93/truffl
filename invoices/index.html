@@ -523,6 +523,7 @@ function openSettings() {
         ${f('due_days', 'Due after (days)', '7', { type: 'number', extra: 'min="0" max="90" step="1"' })}
         ${f('footer_note', 'Footer note', 'Thank you for choosing me for your dog', { full: true })}
       </div>
+      <div class="kv" style="margin-top:12px;font-size:0.82rem;color:var(--text-muted);">Want Truffl to chase overdue invoices for you? That switch lives with your other automatic emails, under <a href="/schedule/?reminders=1" style="color:var(--terracotta);font-weight:600;text-decoration:none;">Reminders on your schedule</a>.</div>
       <div class="form-actions"><button type="button" class="btn ghost" onclick="closeModal()">Cancel</button><button type="submit" class="btn primary" id="saveSettingsBtn">Save</button></div>
     </form>`);
 }

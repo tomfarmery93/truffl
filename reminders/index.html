@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <!-- Google tag (gtag.js) -->
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-T2CPSDBJ1L"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+
+  gtag('config', 'G-T2CPSDBJ1L');
+</script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex,nofollow">
+<title>Reminder settings — Truffl Pets</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400;1,500&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --cream: #FAF7F2; --warm-white: #FFFDF9; --sage-dark: #6B7E5E; --terracotta: #C4755B;
+    --brown: #3D2B1F; --text-primary: #3D2B1F; --text-secondary: #6B5B4E; --text-muted: #9B8B7E;
+    --border: #E8E0D6; --success: #5B8C5A; --success-bg: #EDF5ED;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: 'DM Sans', sans-serif; background: var(--cream); color: var(--text-primary); min-height: 100vh; -webkit-font-smoothing: antialiased; }
+  .nav { background: var(--warm-white); border-bottom: 1px solid var(--border); padding: 0 1.25rem; height: 60px; display: flex; align-items: center; justify-content: space-between; }
+  .nav a { text-decoration: none; color: var(--text-secondary); font-size: 0.82rem; }
+  .wrap { max-width: 520px; margin: 0 auto; padding: 3rem 1.25rem; }
+  .card { background: var(--warm-white); border: 1px solid var(--border); border-radius: 16px; padding: 2rem 1.75rem; text-align: center; }
+  @media (max-width: 480px) { .wrap { padding: 1.5rem 1rem; } .card { padding: 1.5rem 1.1rem; } }
+  h1 { font-family: 'Cormorant Garamond', serif; font-weight: 500; font-size: 1.7rem; color: var(--brown); line-height: 1.2; margin-bottom: 10px; }
+  p { font-size: 0.92rem; color: var(--text-secondary); line-height: 1.7; margin-bottom: 10px; }
+  .tick { width: 46px; height: 46px; border-radius: 50%; background: var(--success-bg); color: var(--success); display: inline-flex; align-items: center; justify-content: center; margin-bottom: 14px; }
+  .btn { display: inline-block; margin-top: 10px; padding: 10px 20px; border-radius: 999px; font-size: 0.86rem; font-weight: 600; cursor: pointer; border: 1px solid var(--border); background: var(--warm-white); color: var(--brown); font-family: inherit; }
+  .btn:hover { border-color: var(--terracotta); color: var(--terracotta); }
+  .foot { text-align: center; font-size: 0.78rem; color: var(--text-muted); margin-top: 1.5rem; line-height: 1.6; }
+  .foot a { color: var(--terracotta); text-decoration: none; font-weight: 600; }
+</style>
+</head>
+<body>
+<nav class="nav">
+  <a href="/" aria-label="Truffl Pets home">
+    <svg width="96" height="34" viewBox="0 0 118 44" xmlns="http://www.w3.org/2000/svg">
+      <rect x="16.5" y="10.5" width="7" height="9" rx="3" fill="#C4866A"/>
+      <circle cx="20" cy="33" r="20" fill="#C4866A"/>
+      <text x="20" y="35.5" font-family="'Cormorant Garamond', Georgia, serif" font-size="14" font-style="italic" font-weight="400" fill="#FFFDF9" text-anchor="middle" letter-spacing="-0.3">truffl</text>
+      <text x="52" y="30" font-family="'Cormorant Garamond', Georgia, serif" font-size="32" font-style="italic" font-weight="400" fill="#3D2B1F" letter-spacing="-0.5">truffl</text>
+    </svg>
+  </a>
+  <a href="/for-carers/">Walkers: run your business on Truffl</a>
+</nav>
+<div class="wrap" id="content"><div class="card"><p>One moment…</p></div></div>
+
+<script>
+/* Reminder unsubscribe (GitHub #164). The link in the footer of every reminder a carer's
+   client receives. No sign-in: the link carries a per-client token, and one definer RPC
+   (public.reminder_unsubscribe) flips the switch and returns what to show. Opening the link
+   opts the person out straight away, so the common case takes no second click; the button
+   below is there to undo it if they arrived by accident. */
+const SUPABASE_URL = 'https://gadflsntbnbnnxbpiral.supabase.co';
+const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdhZGZsc250Ym5ibm54YnBpcmFsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzUwNjcwNTcsImV4cCI6MjA5MDY0MzA1N30.g5ZrqeAX9U5l7oDZEbQFrU5j10828dUF0QuJ0ZlHXK8';
+function esc(s) { return (s == null ? '' : String(s)).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+const TICK = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>';
+let token = '';
+
+async function call(resubscribe) {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/reminder_unsubscribe`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_ANON_KEY, 'Authorization': `Bearer ${SUPABASE_ANON_KEY}` },
+    body: JSON.stringify({ p_token: token, p_resubscribe: !!resubscribe }),
+  });
+  return res.ok ? await res.json() : null;
+}
+function render(r) {
+  if (!r) {
+    document.getElementById('content').innerHTML = `<div class="card"><h1>This link is not valid</h1>
+      <p>It may have expired or been mistyped. Reply to the email instead and your carer can sort it out.</p></div>`;
+    return;
+  }
+  document.getElementById('content').innerHTML = r.opted_out
+    ? `<div class="card"><div class="tick">${TICK}</div>
+        <h1>Reminders turned off</h1>
+        <p>${esc(r.client_first || 'You')} will no longer get reminder emails from ${esc(r.carer_name || 'your carer')} through Truffl.</p>
+        <p>This does not cancel anything. Your bookings stand, and ${esc(r.carer_name || 'your carer')} can still contact you directly.</p>
+        <button class="btn" onclick="flip(true)">Turn them back on</button></div>`
+    : `<div class="card"><div class="tick">${TICK}</div>
+        <h1>Reminders turned back on</h1>
+        <p>${esc(r.client_first || 'You')} will get reminders from ${esc(r.carer_name || 'your carer')} again.</p>
+        <button class="btn" onclick="flip(false)">Turn them off</button></div>`;
+}
+async function flip(resubscribe) { render(await call(resubscribe)); }
+
+async function init() {
+  token = (new URLSearchParams(location.search).get('t') || '').trim();
+  if (!/^[0-9a-f]{32,128}$/i.test(token)) return render(null);
+  let r = null;
+  try { r = await call(false); } catch (e) { r = null; }
+  render(r);
+  try { gtag('event', 'reminder_unsubscribe'); } catch (e) {}
+}
+document.addEventListener('DOMContentLoaded', init);
+</script>
+</body>
+</html>
